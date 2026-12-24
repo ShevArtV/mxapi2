@@ -8,6 +8,7 @@ use MxApi\Core\Log\LogRepositoryInterface;
 use MxApi\Core\Platform\PlatformInterface;
 use MxApi\Core\Platform\PlatformUser;
 use MxApi\Core\Platform\ProcessorResult;
+use MxApi\Core\Security\SqlGuardStore;
 
 /**
  * Реализация платформенного адаптера для MODX Revolution 2.
@@ -29,6 +30,9 @@ class Modx2Platform implements PlatformInterface
 
     /** @var LogRepositoryInterface|null */
     private $logRepository;
+
+    /** @var SqlGuardStore|null */
+    private $guardStore;
 
     /** @var \modUser|null Кэш объекта текущего пользователя. */
     private $runtimeUser;
@@ -211,6 +215,8 @@ class Modx2Platform implements PlatformInterface
 
         if ($this->runtimePlatformUser) {
             $this->setRuntimeUser($this->runtimePlatformUser);
+        } else {
+            $this->clearRuntimeUser();
         }
 
         return true;
@@ -510,6 +516,97 @@ class Modx2Platform implements PlatformInterface
         $user = $this->modx->getObject('modUser', ['id' => (int)$id]);
 
         return $user ? $user : null;
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public function getGuardStore()
+    {
+        if ($this->guardStore === null) {
+            $this->guardStore = new SqlGuardStore(
+                $this->modx,
+                (string)$this->modx->getOption('table_prefix', null, ''),
+                function ($message) {
+                    $this->log('error', $message);
+                }
+            );
+        }
+
+        return $this->guardStore;
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public function clearRuntimeUser()
+    {
+        $anonymous = $this->modx->newObject('modUser');
+        $anonymous->fromArray(['id' => 0, 'username' => '(anonymous)'], '', true);
+        $this->runtimeUser = null;
+        $this->runtimePlatformUser = null;
+        $this->permissionCache = [];
+        $this->modx->user = $anonymous;
+    }
+
+    /**
+     * {@inheritdoc}
+     *
+     * Повторяет штатный вход MODX (security/login): тот же счётчик в профиле и
+     * те же настройки, поэтому блокировка общая с админкой.
+     */
+    public function registerLoginFailure(PlatformUser $user)
+    {
+        $profile = $this->getProfile($user);
+        if (!$profile) {
+            return;
+        }
+
+        $expired = (int)$profile->get('blockeduntil') > 0 && (int)$profile->get('blockeduntil') < time();
+        $failures = $expired ? 1 : (int)$profile->get('failedlogincount') + 1;
+        $profile->set('failedlogincount', $failures);
+
+        $limit = (int)$this->modx->getOption('failed_login_attempts', null, 5);
+        if ($limit > 0 && $failures >= $limit) {
+            $minutes = (int)$this->modx->getOption('blocked_minutes', null, 60);
+            $profile->set('blockeduntil', time() + 60 * max(1, $minutes));
+        }
+        $profile->save();
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public function registerLoginSuccess(PlatformUser $user)
+    {
+        $profile = $this->getProfile($user);
+        if ($profile && (int)$profile->get('failedlogincount') > 0) {
+            $profile->set('failedlogincount', 0);
+            $profile->save();
+        }
+    }
+
+    /**
+     * {@inheritdoc}
+     */
+    public function getAuthStamp(PlatformUser $user)
+    {
+        $modxUser = $this->getModxUser($user->getId());
+
+        return $modxUser
+            ? hash('sha256', $user->getId() . '|' . $modxUser->get('password') . '|' . $modxUser->get('salt'))
+            : '';
+    }
+
+    /**
+     * @param PlatformUser $user
+     * @return \modUserProfile|null
+     */
+    private function getProfile(PlatformUser $user)
+    {
+        $modxUser = $this->getModxUser($user->getId());
+
+        return $modxUser ? $modxUser->getOne('Profile') : null;
     }
 
     /**

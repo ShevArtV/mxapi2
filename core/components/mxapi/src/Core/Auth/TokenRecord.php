@@ -39,6 +39,9 @@ class TokenRecord
     /** @var int 0 — не отозван. */
     private $revokedon;
 
+    /** @var string */
+    private $authStamp;
+
     public function __construct(array $row)
     {
         $this->id = isset($row['id']) ? (int)$row['id'] : 0;
@@ -49,6 +52,7 @@ class TokenRecord
         $this->createdon = isset($row['createdon']) ? (int)$row['createdon'] : 0;
         $this->expireson = isset($row['expireson']) ? (int)$row['expireson'] : 0;
         $this->revokedon = isset($row['revokedon']) ? (int)$row['revokedon'] : 0;
+        $this->authStamp = isset($row['auth_stamp']) ? (string)$row['auth_stamp'] : '';
 
         $scopes = isset($row['scopes']) ? $row['scopes'] : [];
         if (is_string($scopes)) {
@@ -138,5 +142,14 @@ class TokenRecord
     public function getExpireson()
     {
         return $this->expireson;
+    }
+
+    /**
+     * @return string Отпечаток пароля на момент выдачи; пустой — токен клиента
+     *                или выдан прежней версией пакета.
+     */
+    public function getAuthStamp()
+    {
+        return $this->authStamp;
     }
 }

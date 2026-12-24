@@ -161,6 +161,7 @@ class ParameterMetadata
                 if (is_bool($value)) {
                     return $value;
                 }
+                $this->assertScalar($value);
                 $normalized = strtolower((string)$value);
 
                 return in_array($normalized, ['1', 'true', 'yes', 'on'], true);
@@ -190,6 +191,7 @@ class ParameterMetadata
                 return $decoded;
 
             case self::TYPE_DATE:
+                $this->assertScalar($value);
                 $timestamp = strtotime((string)$value);
                 if ($timestamp === false) {
                     throw ApiException::invalidParameter($this->getName(), 'ожидается дата');
@@ -198,7 +200,21 @@ class ParameterMetadata
                 return (string)$value;
 
             default:
-                return is_scalar($value) ? (string)$value : $value;
+                $this->assertScalar($value);
+
+                return $value === null ? null : (string)$value;
+        }
+    }
+
+    /**
+     * @param mixed $value null допустим: в JSON это «значения нет».
+     * @return void
+     * @throws ApiException
+     */
+    private function assertScalar($value)
+    {
+        if ($value !== null && !is_scalar($value)) {
+            throw ApiException::invalidParameter($this->getName(), 'ожидается одно значение');
         }
     }
 }

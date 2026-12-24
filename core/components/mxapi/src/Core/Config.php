@@ -35,6 +35,13 @@ class Config
         'default_limit' => 100,
         'max_limit' => 1000,
         'rate_limit_per_minute' => 120,
+        // Отказов с одного адреса в минуту (неверный токен, нет такого маршрута); 0 — без лимита.
+        'failure_limit_per_minute' => 60,
+        // Вход по логину и паролю; отдельный допуск — для sudo-пользователей.
+        'password_grant' => false,
+        'password_grant_sudo' => false,
+        // Принимать маршрут параметром ?route= (нужен клиентам без ЧПУ).
+        'allow_route_param' => true,
         // Ключ подписи курсоров постраничного обхода. Генерируется при установке
         // пакета; пустое значение выключает курсорную пагинацию, а не разрешает
         // её без подписи.
@@ -45,7 +52,7 @@ class Config
         'endpoints' => [],
         'route_aliases' => [],
         // Что показывать в каталоге и OpenAPI: all | scope | permission.
-        'catalog_filter' => 'all',
+        'catalog_filter' => 'scope',
         'log_reads' => false,
         'log_lifetime' => 2592000,
         'cors_origins' => [],

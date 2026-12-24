@@ -33,13 +33,21 @@ class EndpointMetadata
     const MODX_CONTEXT_FROM_REQUEST = 'request';
 
     /**
-     * Ключи реализации: полезны в админке («чем сделан эндпоинт»), но наружу не
-     * отдаются — публичному клиенту незачем знать имена процессоров и маппинг
-     * полей, а в OpenAPI им тем более не место.
+     * Поля паспорта для внешнего клиента. Список белый: всё остальное, что
+     * пакет положил в паспорт (процессоры, маппинг полей), — реализация.
      *
-     * @var array
+     * @var string[]
      */
-    private static $internalKeys = ['processor', 'processors_path', 'field_map', 'properties'];
+    private static $publicKeys = [
+        'id', 'title', 'description', 'path', 'methods', 'scope', 'permission', 'provider', 'context',
+        'modx_context', 'auth', 'cache', 'write', 'deprecated', 'parameters', 'request_example',
+        'response_example', 'response_description',
+    ];
+
+    /** @var string[] */
+    private static $publicParameterKeys = [
+        'name', 'in', 'type', 'required', 'default', 'enum', 'min', 'max', 'description', 'example',
+    ];
 
     /** @var array */
     private $spec;
@@ -74,6 +82,7 @@ class EndpointMetadata
             'cache' => self::CACHE_NO_STORE,
             'write' => false,
             'deprecated' => false,
+            'sensitive' => false,
             'parameters' => [],
             'request_example' => null,
             'response_example' => null,
@@ -241,6 +250,17 @@ class EndpointMetadata
     }
 
     /**
+     * Работает ли эндпоинт с секретами: его параметры не попадают в журнал, а
+     * ответ — в хранилище повторов. Вход и токены (auth.*) таковы всегда.
+     *
+     * @return bool
+     */
+    public function isSensitive()
+    {
+        return (bool)$this->spec['sensitive'] || strpos((string)$this->spec['id'], 'auth.') === 0;
+    }
+
+    /**
      * @return bool
      */
     public function isDeprecated()
@@ -299,9 +319,9 @@ class EndpointMetadata
      */
     public function toPublicArray()
     {
-        $spec = $this->toArray();
-        foreach (self::$internalKeys as $key) {
-            unset($spec[$key]);
+        $spec = array_intersect_key($this->toArray(), array_flip(self::$publicKeys));
+        foreach ($spec['parameters'] as $index => $parameter) {
+            $spec['parameters'][$index] = array_intersect_key($parameter, array_flip(self::$publicParameterKeys));
         }
 
         // Наружу — маршрут без шаблонов роутера.

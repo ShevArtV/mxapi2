@@ -179,7 +179,7 @@ class CursorTest extends TestCase
             'rate_limit_per_minute' => 0,
         ], $config);
 
-        $kernel = new Kernel($this->platform, new Config($values));
+        $kernel = new Kernel($this->platform, new Config($values + ['password_grant' => true, 'password_grant_sudo' => true]));
         $kernel->boot([new WalkEndpoint()]);
 
         return $kernel;

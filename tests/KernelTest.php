@@ -44,7 +44,7 @@ class KernelTest extends TestCase
             '2|mxapi_demo_read' => true,
         ];
 
-        $this->kernel = new Kernel($this->platform, new Config(['token_ttl' => 3600]));
+        $this->kernel = new Kernel($this->platform, new Config(['token_ttl' => 3600, 'password_grant' => true, 'password_grant_sudo' => true, 'catalog_filter' => 'all']));
         $tokenService = $this->kernel->getTokenService();
         $this->kernel->boot([
             new TokenEndpoint($tokenService),

@@ -150,7 +150,7 @@ class EtagTest extends TestCase
      */
     private function boot(array $config = [])
     {
-        $kernel = new Kernel($this->platform, new Config(array_merge(['rate_limit_per_minute' => 0], $config)));
+        $kernel = new Kernel($this->platform, new Config(array_merge(['rate_limit_per_minute' => 0, 'password_grant' => true, 'password_grant_sudo' => true], $config)));
         $kernel->boot([
             new CachedEndpoint(),
             new PlainEndpoint(),

@@ -66,6 +66,7 @@
         <field key="revokedon" dbtype="integer" precision="20" attributes="unsigned" phptype="integer" null="false" default="0" index="index"/>
         <field key="user_agent" dbtype="varchar" precision="255" phptype="string" null="false" default=""/>
         <field key="ip" dbtype="varchar" precision="45" phptype="string" null="false" default=""/>
+        <field key="auth_stamp" dbtype="char" precision="64" phptype="string" null="false" default=""/>
 
         <index alias="token_hash" name="token_hash" primary="false" unique="true" type="BTREE">
             <column key="token_hash" length="" collation="A" null="false"/>

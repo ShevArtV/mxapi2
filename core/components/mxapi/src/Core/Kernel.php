@@ -12,6 +12,7 @@ use MxApi\Core\Http\ApiException;
 use MxApi\Core\Http\ETag;
 use MxApi\Core\Http\Request;
 use MxApi\Core\Http\Response;
+use MxApi\Core\Log\CallLogger;
 use MxApi\Core\Maintenance\MaintenanceService;
 use MxApi\Core\Middleware\IdempotencyMiddleware;
 use MxApi\Core\Middleware\MiddlewareInterface;
@@ -19,6 +20,7 @@ use MxApi\Core\Middleware\RateLimitMiddleware;
 use MxApi\Core\Platform\PlatformInterface;
 use MxApi\Core\Provider\ProviderInterface;
 use MxApi\Core\Registry\EndpointRegistry;
+use MxApi\Core\Security\FailureGuard;
 use MxApi\Core\Routing\Router;
 
 /**
@@ -115,6 +117,33 @@ class Kernel
                 $this->registry->add($endpoint);
             }
         }
+
+        $this->reportUnrestricted();
+    }
+
+    /**
+     * Маршрут с токеном, но без scope и права доступен любому клиенту: чаще
+     * всего это забытые поля паспорта, поэтому о нём сообщаем в лог раз в сутки.
+     *
+     * @return void
+     */
+    private function reportUnrestricted()
+    {
+        $ids = [];
+        foreach ($this->registry->all() as $endpoint) {
+            $metadata = $endpoint->getMetadata();
+            if ($metadata->requiresAuth() && $metadata->getProvider() !== 'mxapi.core'
+                && $metadata->getScope() === '' && $metadata->getPermission() === '') {
+                $ids[] = $metadata->getId();
+            }
+        }
+
+        $cacheKey = 'unrestricted/' . md5(implode('|', $ids));
+        if (empty($ids) || $this->platform->cacheGet($cacheKey)) {
+            return;
+        }
+        $this->platform->cacheSet($cacheKey, 1, 86400);
+        $this->platform->log('warning', 'Эндпоинты без scope и права доступны любому токену.', ['endpoints' => $ids]);
     }
 
     /**
@@ -127,8 +156,14 @@ class Kernel
         $metadata = null;
         $auth = null;
         $contextKey = $this->platform->getContextKey();
+        $entered = false;
+        $logger = new CallLogger($this->platform, $this->config);
 
         try {
+            // Права даёт только токен: пользователь, вошедший на сайт в этом же
+            // браузере, для API — никто.
+            $this->platform->clearRuntimeUser();
+
             if (!$this->config->getBool('enabled')) {
                 throw ApiException::serviceDisabled();
             }
@@ -178,6 +213,7 @@ class Kernel
             ]);
 
             $endpointContext = new EndpointContext($this->platform, $this->config, $auth, $metadata);
+            $entered = true;
             $response = $this->runPipeline($request, $endpointContext, $endpoint);
 
             $this->platform->invokeEvent('mxApiOnAfterEndpointRun', [
@@ -185,12 +221,23 @@ class Kernel
                 'status' => $response->getStatus(),
             ]);
 
-            $this->logCall($request, $metadata, $auth, $response->getStatus(), '', $startedAt, $contextKey, $response);
-            $this->runMaintenance();
+            $logger->write($request, $metadata, $auth, $response->getStatus(), '', $startedAt, $contextKey);
 
             return $this->decorate($response, $request);
         } catch (ApiException $exception) {
-            $this->logCall($request, $metadata, $auth, $exception->getStatus(), $exception->getErrorCode(), $startedAt, $contextKey);
+            $guard = new FailureGuard($this->platform, $this->config);
+            list($exception, $shouldLog) = $guard->register($exception, $request, $metadata, $auth, $entered);
+            if ($shouldLog) {
+                $logger->write(
+                    $request,
+                    $metadata,
+                    $auth,
+                    $exception->getStatus(),
+                    $exception->getErrorCode(),
+                    $startedAt,
+                    $contextKey
+                );
+            }
 
             return $this->decorate(Response::fromException($exception), $request);
         } catch (\Throwable $exception) {
@@ -204,13 +251,17 @@ class Kernel
                 'file' => $exception->getFile() . ':' . $exception->getLine(),
             ]);
 
-            $this->logCall($request, $metadata, $auth, 500, 'internal_error', $startedAt, $contextKey);
+            $logger->write($request, $metadata, $auth, 500, 'internal_error', $startedAt, $contextKey);
 
             $error = $this->config->getBool('debug')
                 ? ApiException::internalError($exception->getMessage())
                 : ApiException::internalError();
 
             return $this->decorate(Response::fromException($error), $request);
+        } finally {
+            // При любом исходе: журнал отказов растёт и тогда, когда успешных
+            // запросов нет вовсе.
+            $this->runMaintenance();
         }
     }
 
@@ -223,10 +274,20 @@ class Kernel
      * @return void
      * @throws ApiException
      */
-    private function applyContext(Request $request, EndpointMetadata $metadata, AuthContext $auth = null)
+    private function applyContext(Request $request, EndpointMetadata $metadata, $auth)
     {
         $target = $this->resolveContextKey($request, $metadata);
         if ($target === '') {
+            // Эндпоинту контекст безразличен, но выполнится он в контексте точки
+            // входа — клиент с явным списком обязан иметь доступ и туда.
+            // Встроенные эндпоинты (токен, каталог) доступны всем клиентам.
+            $client = $auth ? $auth->getClient() : null;
+            $current = $this->platform->getContextKey();
+            if ($client && $client->getContexts() && $metadata->getProvider() !== 'mxapi.core'
+                && !$client->allowsContext($current, (string)$this->config->get('context'))) {
+                throw ApiException::contextNotAllowed($current);
+            }
+
             return;
         }
 
@@ -420,45 +481,6 @@ class Kernel
     }
 
     /**
-     * Тело ответа сохраняется только там, где его потом вернут: успешная
-     * запись с ключом идемпотентности. Складывать в журнал каждый ответ —
-     * лишний вес таблицы и риск утащить туда персональные данные.
-     *
-     * @param Response|null $response
-     * @param string $idempotencyKey
-     * @param bool $isWrite
-     * @param int $status
-     * @return array|null
-     */
-    private function summarizeResponse($response, $idempotencyKey, $isWrite, $status)
-    {
-        if (!$response || $idempotencyKey === '' || !$isWrite || $status >= 400) {
-            return null;
-        }
-
-        if ($response->isStream()) {
-            // Потоковый ответ не собран в памяти — сохранять нечего.
-            return null;
-        }
-
-        $payload = $response->getPayload();
-        if (!is_array($payload)) {
-            return null;
-        }
-
-        $encoded = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
-        if ($encoded === false || strlen($encoded) > 262144) {
-            $this->platform->log('warning', 'Ответ слишком велик для повтора по ключу идемпотентности', [
-                'idempotency_key' => $idempotencyKey,
-            ]);
-
-            return null;
-        }
-
-        return $payload;
-    }
-
-    /**
      * @return void
      */
     private function runMaintenance()
@@ -474,6 +496,14 @@ class Kernel
      */
     private function decorate(Response $response, Request $request)
     {
+        $payload = $response->isStream() ? null : $response->getPayload();
+        if ($response->getStatus() >= 400 && is_array($payload)) {
+            $details = isset($payload['error']['details']) ? (array)$payload['error']['details'] : [];
+            if (isset($details['retry_after'])) {
+                $response = $response->withHeader('Retry-After', (string)$details['retry_after']);
+            }
+        }
+
         $origins = $this->config->getList('cors_origins');
         $origin = $request->getHeader('origin');
 
@@ -666,61 +696,5 @@ class Kernel
         }
 
         return $endpoint;
-    }
-
-    /**
-     * @param Request $request
-     * @param EndpointMetadata|null $metadata
-     * @param AuthContext|null $auth
-     * @param int $status
-     * @param string $errorCode
-     * @param float $startedAt
-     * @param string $contextKey Контекст, в котором эндпоинт был запущен.
-     * @param Response|null $response
-     * @return void
-     */
-    private function logCall(Request $request, $metadata, $auth, $status, $errorCode, $startedAt, $contextKey = '', Response $response = null)
-    {
-        $isWrite = $metadata ? $metadata->isWrite() : false;
-        $isError = $status >= 400;
-        $idempotencyKey = trim($request->getHeader('idempotency-key'));
-
-        // Успешные чтения по умолчанию не пишем: журнал нужен для аудита
-        // изменений и разбора отказов, а не для счётчика обращений. Исключение —
-        // запись с ключом идемпотентности: без сохранённой строки повтор
-        // выполнится второй раз, то есть механизм не сработает.
-        if (!$isWrite && !$isError && !$this->config->getBool('log_reads') && $idempotencyKey === '') {
-            return;
-        }
-
-        $params = $request->getParams();
-        foreach (array_keys($params) as $key) {
-            $lower = strtolower($key);
-            if (strpos($lower, 'password') !== false
-                || strpos($lower, 'secret') !== false
-                || strpos($lower, 'token') !== false) {
-                $params[$key] = '[скрыто]';
-            }
-        }
-
-        $this->platform->getLogRepository()->write([
-            'createdon' => $this->platform->now(),
-            'client_id' => $auth ? $auth->getClientId() : 0,
-            'user_id' => $auth ? $auth->getUser()->getId() : 0,
-            'endpoint' => $metadata ? $metadata->getId() : '',
-            // Контекст обязателен в аудите: на мультисайте «кто менял заказ» без
-            // указания сайта бессмысленно.
-            'context' => (string)$contextKey,
-            'route' => $request->getPath(),
-            'method' => $request->getMethod(),
-            'status' => (int)$status,
-            'error_code' => (string)$errorCode,
-            'duration_ms' => (int)round((microtime(true) - $startedAt) * 1000),
-            'ip' => $request->getIp(),
-            'actor' => $auth ? $auth->getActor() : '',
-            'idempotency_key' => $idempotencyKey,
-            'request_summary' => $params,
-            'response_summary' => $this->summarizeResponse($response, $idempotencyKey, $isWrite, $status),
-        ]);
     }
 }

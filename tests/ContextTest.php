@@ -203,6 +203,8 @@ class ContextTest extends TestCase
     {
         $kernel = new Kernel($this->platform, new Config(array_merge([
             'token_ttl' => 3600,
+            'password_grant' => true,
+            'password_grant_sudo' => true,
             'context' => 'mgr',
         ], $config)));
 

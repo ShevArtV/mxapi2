@@ -149,4 +149,40 @@ interface PlatformInterface
      * @return \MxApi\Core\Log\LogRepositoryInterface
      */
     public function getLogRepository();
+
+    /**
+     * Общие счётчики и брони идемпотентности.
+     *
+     * @return \MxApi\Core\Security\GuardStoreInterface
+     */
+    public function getGuardStore();
+
+    /**
+     * Делает текущего пользователя платформы анонимным до проверки токена.
+     *
+     * @return void
+     */
+    public function clearRuntimeUser();
+
+    /**
+     * Неудачный вход: штатный счётчик и временная блокировка платформы.
+     *
+     * @param PlatformUser $user
+     * @return void
+     */
+    public function registerLoginFailure(PlatformUser $user);
+
+    /**
+     * @param PlatformUser $user
+     * @return void
+     */
+    public function registerLoginSuccess(PlatformUser $user);
+
+    /**
+     * Отпечаток текущего пароля: меняется вместе с паролем.
+     *
+     * @param PlatformUser $user
+     * @return string
+     */
+    public function getAuthStamp(PlatformUser $user);
 }

@@ -6,7 +6,7 @@ use MxApi\Core\Config;
 use MxApi\Core\Platform\PlatformInterface;
 
 /**
- * Уборка: протухшие токены и старые записи журнала.
+ * Уборка: протухшие токены, счётчики и старые записи журнала.
  *
  * Крон для этого требовать нельзя — пакет ставится на чужие сайты, где его
  * никто не настроит, и таблицы будут расти годами. Поэтому уборка идёт по ходу
@@ -55,6 +55,8 @@ class MaintenanceService
             $logs = $logLifetime > 0
                 ? $this->platform->getLogRepository()->purgeOlderThan($now - $logLifetime)
                 : 0;
+
+            $this->platform->getGuardStore()->purge($now);
 
             if ($tokens > 0 || $logs > 0) {
                 $this->platform->log('info', 'Уборка mxApi', [

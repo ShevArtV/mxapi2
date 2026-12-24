@@ -19,6 +19,7 @@ $xpdo_meta_map['mxApiToken'] = array(
         'revokedon' => 0,
         'user_agent' => '',
         'ip' => '',
+        'auth_stamp' => '',
     ),
     'fieldMeta' => array(
         'token_hash' => array(
@@ -103,6 +104,13 @@ $xpdo_meta_map['mxApiToken'] = array(
         'ip' => array(
             'dbtype' => 'varchar',
             'precision' => '45',
+            'phptype' => 'string',
+            'null' => false,
+            'default' => '',
+        ),
+        'auth_stamp' => array(
+            'dbtype' => 'char',
+            'precision' => '64',
             'phptype' => 'string',
             'null' => false,
             'default' => '',

@@ -2,6 +2,8 @@
 
 namespace MxApi\Core\Http;
 
+use MxApi\Core\Security\ClientAddress;
+
 /**
  * HTTP-запрос к API.
  *
@@ -57,9 +59,10 @@ class Request
      *
      * @param string $routePrefix Публичный префикс маршрутов, напр. /mxapi/v1
      * @param array $trustedProxies
+     * @param bool $allowRouteParam Принимать маршрут параметром ?route=.
      * @return self
      */
-    public static function fromGlobals($routePrefix = '', array $trustedProxies = [])
+    public static function fromGlobals($routePrefix = '', array $trustedProxies = [], $allowRouteParam = true)
     {
         $method = isset($_SERVER['REQUEST_METHOD']) ? strtoupper($_SERVER['REQUEST_METHOD']) : 'GET';
         $headers = self::collectHeaders();
@@ -78,7 +81,7 @@ class Request
 
         $request = new self(
             $method,
-            self::resolvePath($routePrefix),
+            self::resolvePath($routePrefix, $allowRouteParam),
             $query,
             $body,
             $headers,
@@ -307,12 +310,13 @@ class Request
 
     /**
      * @param string $routePrefix
+     * @param bool $allowRouteParam
      * @return string
      */
-    private static function resolvePath($routePrefix)
+    private static function resolvePath($routePrefix, $allowRouteParam)
     {
-        if (!empty($_GET['route'])) {
-            return self::normalizePath((string)$_GET['route']);
+        if ($allowRouteParam && !empty($_GET['route']) && is_string($_GET['route'])) {
+            return self::normalizePath($_GET['route']);
         }
 
         $uri = isset($_SERVER['REQUEST_URI']) ? (string)$_SERVER['REQUEST_URI'] : '/';
@@ -359,18 +363,10 @@ class Request
      */
     private static function resolveIp(array $trustedProxies)
     {
-        $remoteAddr = isset($_SERVER['REMOTE_ADDR']) ? (string)$_SERVER['REMOTE_ADDR'] : '';
-
-        if ($remoteAddr !== '' && in_array($remoteAddr, $trustedProxies, true)) {
-            $forwarded = isset($_SERVER['HTTP_X_FORWARDED_FOR']) ? (string)$_SERVER['HTTP_X_FORWARDED_FOR'] : '';
-            if ($forwarded !== '') {
-                $parts = array_map('trim', explode(',', $forwarded));
-                if (!empty($parts[0])) {
-                    return $parts[0];
-                }
-            }
-        }
-
-        return $remoteAddr;
+        return ClientAddress::resolve(
+            isset($_SERVER['REMOTE_ADDR']) ? (string)$_SERVER['REMOTE_ADDR'] : '',
+            isset($_SERVER['HTTP_X_FORWARDED_FOR']) ? (string)$_SERVER['HTTP_X_FORWARDED_FOR'] : '',
+            $trustedProxies
+        );
     }
 }

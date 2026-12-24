@@ -74,6 +74,12 @@ class FakePlatform implements PlatformInterface, TokenRepositoryInterface, Clien
     public $processorSuccess = true;
 
     /** @var array */
+    /** @var int[] */
+    public $loginFailures = [];
+
+    /** @var MemoryGuardStore|null */
+    public $guardStore;
+
     private $cache = [];
 
     /** @var int */
@@ -215,6 +221,35 @@ class FakePlatform implements PlatformInterface, TokenRepositoryInterface, Clien
     public function getLogRepository()
     {
         return $this;
+    }
+
+    public function getGuardStore()
+    {
+        if ($this->guardStore === null) {
+            $this->guardStore = new MemoryGuardStore();
+        }
+
+        return $this->guardStore;
+    }
+
+    public function clearRuntimeUser()
+    {
+        $this->runtimeUser = null;
+    }
+
+    public function registerLoginFailure(PlatformUser $user)
+    {
+        $this->loginFailures[$user->getId()] = ($this->loginFailures[$user->getId()] ?? 0) + 1;
+    }
+
+    public function registerLoginSuccess(PlatformUser $user)
+    {
+        $this->loginFailures[$user->getId()] = 0;
+    }
+
+    public function getAuthStamp(PlatformUser $user)
+    {
+        return hash('sha256', $this->passwords[$user->getUsername()] ?? '');
     }
 
     /* --- TokenRepositoryInterface --- */

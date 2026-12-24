@@ -5,17 +5,17 @@ namespace MxApi\Core\Middleware;
 use MxApi\Core\Endpoint\EndpointContext;
 use MxApi\Core\Http\ApiException;
 use MxApi\Core\Http\Request;
+use MxApi\Core\Security\ClientAddress;
 
 /**
- * Ограничение частоты запросов: скользящее окно в одну минуту.
+ * Ограничение частоты запросов: окно в одну минуту.
  *
  * Лимит берётся у клиента (поле rate_limit), иначе из настройки
  * mxapi.rate_limit_per_minute. Ключ — клиент, а при его отсутствии IP:
  * иначе один клиент выбирал бы лимит за всех, кто пришёл с того же адреса.
  *
- * Счётчик живёт в кэше платформы и не атомарен: при одновременных запросах
- * возможен недосчёт на единицы. Для защиты от перебора и лавины это допустимо,
- * для точного учёта потребления — нет, и такой задачи здесь не стоит.
+ * Счётчик атомарный и общий для всех процессов PHP: одновременные запросы
+ * друг друга не затирают.
  *
  * @internal Встроенный обработчик ядра.
  */
@@ -34,27 +34,23 @@ class RateLimitMiddleware implements MiddlewareInterface
         }
 
         $platform = $context->getPlatform();
-        $key = 'ratelimit/' . md5($this->resolveSubject($request, $context));
         $now = $platform->now();
+        $state = $platform->getGuardStore()->hit(
+            'request:' . $this->resolveSubject($request, $context),
+            self::WINDOW_SECONDS,
+            $now
+        );
 
-        $state = $platform->cacheGet($key);
-        if (!is_array($state) || !isset($state['window'], $state['count']) || ($now - (int)$state['window']) >= self::WINDOW_SECONDS) {
-            $state = ['window' => $now, 'count' => 0];
-        }
-
-        $state['count'] = (int)$state['count'] + 1;
-        $platform->cacheSet($key, $state, self::WINDOW_SECONDS * 2);
-
-        if ($state['count'] > $limit) {
-            throw ApiException::rateLimited($limit);
+        if ($state['hits'] > $limit) {
+            throw ApiException::rateLimited($limit, self::WINDOW_SECONDS, $state['expires'] - $now);
         }
 
         $response = $next($request);
 
         return $response
             ->withHeader('X-RateLimit-Limit', (string)$limit)
-            ->withHeader('X-RateLimit-Remaining', (string)max(0, $limit - $state['count']))
-            ->withHeader('X-RateLimit-Reset', (string)((int)$state['window'] + self::WINDOW_SECONDS));
+            ->withHeader('X-RateLimit-Remaining', (string)max(0, $limit - $state['hits']))
+            ->withHeader('X-RateLimit-Reset', (string)$state['expires']);
     }
 
     /**
@@ -86,6 +82,6 @@ class RateLimitMiddleware implements MiddlewareInterface
             return 'user:' . $auth->getUser()->getId();
         }
 
-        return 'ip:' . $request->getIp();
+        return 'ip:' . ClientAddress::bucket($request->getIp());
     }
 }

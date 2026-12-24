@@ -120,6 +120,8 @@ class CatalogFilterTest extends TestCase
     {
         $kernel = new Kernel($this->platform, new Config([
             'token_ttl' => 3600,
+            'password_grant' => true,
+            'password_grant_sudo' => true,
             'catalog_filter' => $mode,
         ]));
 

@@ -60,7 +60,18 @@ return [
     // Что показывать в каталоге и OpenAPI: all | scope | permission.
     // all — весь публичный контракт (документация), scope — только вызываемое
     // предъявленным токеном, permission — только то, на что есть право MODX.
-    'catalog_filter' => 'all',
+    'catalog_filter' => 'scope',
+
+    // Вход по логину и паролю (grant_type=password). Для интеграций заводите
+    // клиента API; sudo-пользователям нужен отдельный допуск.
+    'password_grant' => false,
+    'password_grant_sudo' => false,
+
+    // Отказов с одного адреса в минуту; 0 — без лимита.
+    'failure_limit_per_minute' => 60,
+
+    // Принимать маршрут параметром ?route=.
+    'allow_route_param' => true,
 
     // Писать в журнал успешные чтения (ошибки и записи пишутся всегда).
     'log_reads' => false,

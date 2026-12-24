@@ -205,19 +205,81 @@ class ApiException extends \Exception
 
     /* --- 429 / 500 / 503 --- */
 
-    public static function rateLimited($limit)
+    /**
+     * @param int $limit
+     * @param int $window
+     * @param int $retryAfter Уходит клиенту и заголовком Retry-After.
+     * @return self
+     */
+    public static function rateLimited($limit, $window = 60, $retryAfter = 60)
     {
         return new self(
             'rate_limited',
             'Превышен лимит запросов.',
             429,
-            ['limit' => $limit, 'window_seconds' => 60]
+            ['limit' => $limit, 'window_seconds' => $window, 'retry_after' => max(1, (int)$retryAfter)]
         );
     }
 
     public static function internalError($message = 'Внутренняя ошибка API.')
     {
         return new self('internal_error', $message, 500);
+    }
+
+    public static function serviceUnavailable()
+    {
+        return new self('service_unavailable', 'API временно недоступен.', 503, ['retry_after' => 30]);
+    }
+
+    /* --- вход по паролю --- */
+
+    public static function passwordGrantDisabled()
+    {
+        return new self(
+            'password_grant_disabled',
+            'Выпуск токена по логину и паролю отключён. Используйте grant_type=client_credentials.',
+            403
+        );
+    }
+
+    /* --- идемпотентность --- */
+
+    public static function idempotencyKeyInvalid($maxLength)
+    {
+        return new self(
+            'idempotency_key_invalid',
+            'Слишком длинный Idempotency-Key.',
+            400,
+            ['max_length' => $maxLength]
+        );
+    }
+
+    public static function idempotencyKeyReused()
+    {
+        return new self(
+            'idempotency_key_reused',
+            'Этот Idempotency-Key уже использован для запроса с другими параметрами.',
+            422
+        );
+    }
+
+    public static function idempotencyInProgress($retryAfter)
+    {
+        return new self(
+            'idempotency_in_progress',
+            'Запрос с этим Idempotency-Key ещё выполняется.',
+            409,
+            ['retry_after' => (int)$retryAfter]
+        );
+    }
+
+    public static function idempotencyResultUnavailable()
+    {
+        return new self(
+            'idempotency_result_unavailable',
+            'Операция с этим Idempotency-Key уже выполнена, её ответ не сохранён.',
+            409
+        );
     }
 
     public static function serviceDisabled()

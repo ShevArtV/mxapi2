@@ -167,7 +167,7 @@ class ProviderTest extends TestCase
      */
     private function boot(array $config)
     {
-        $kernel = new Kernel($this->platform, new Config($config));
+        $kernel = new Kernel($this->platform, new Config($config + ['password_grant' => true, 'password_grant_sudo' => true]));
         $kernel->boot([new TokenEndpoint($kernel->getTokenService())]);
 
         return $kernel;

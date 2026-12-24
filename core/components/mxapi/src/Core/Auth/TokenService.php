@@ -8,6 +8,7 @@ use MxApi\Core\Http\Request;
 use MxApi\Core\Platform\PlatformInterface;
 use MxApi\Core\Platform\PlatformUser;
 use MxApi\Core\Registry\EndpointRegistry;
+use MxApi\Core\Security\LoginGuard;
 
 /**
  * Выдача, проверка и отзыв bearer-токенов.
@@ -23,6 +24,9 @@ use MxApi\Core\Registry\EndpointRegistry;
  */
 class TokenService
 {
+    /** Хэш случайной строки: уравнивает время ответа для неизвестного логина. */
+    const DUMMY_HASH = '$2y$10$cTmdCRbIIDQOZqEFV2YPVeXyw5J7UNA0kEoTUeIheN23R6Vunrv0.';
+
     /** @var PlatformInterface */
     private $platform;
 
@@ -58,16 +62,38 @@ class TokenService
             throw ApiException::credentialsRequired();
         }
 
+        if (!$this->config->getBool('password_grant')) {
+            throw ApiException::passwordGrantDisabled();
+        }
+
         $scopes = $this->normalizeScopes($scope);
 
+        $guard = new LoginGuard($this->platform);
+        $guard->attempt($username, $request->getIp());
+
         $user = $this->platform->findUserByUsername($username);
-        if (!$user || !$user->isActive() || !$this->platform->verifyPassword($user, $password)) {
-            // Одна и та же ошибка на «нет пользователя» и «неверный пароль»:
-            // иначе API превращается в проверялку существования логинов.
+        $known = $user && $user->isUsable();
+        // Сверка идёт и для неизвестного логина, а ответ на все отказы один:
+        // иначе API превращается в проверялку существования логинов.
+        $matches = $known
+            ? $this->platform->verifyPassword($user, $password)
+            : password_verify($password, self::DUMMY_HASH);
+        if (!$known || !$matches) {
+            if ($known) {
+                $this->platform->registerLoginFailure($user);
+            }
             throw ApiException::invalidCredentials();
         }
 
-        $this->assertUsable($user);
+        if ($user->isSudo() && !$this->config->getBool('password_grant_sudo')) {
+            $this->platform->log('warning', 'Вход по паролю для sudo-пользователя отключён (mxapi.password_grant_sudo).', [
+                'user_id' => $user->getId(),
+            ]);
+            throw ApiException::invalidCredentials();
+        }
+
+        $guard->succeed($username, $request->getIp());
+        $this->platform->registerLoginSuccess($user);
         $this->platform->setRuntimeUser($user);
         $this->assertPermission($user, 'mxapi_auth_token');
         foreach ($scopes as $requested) {
@@ -175,7 +201,19 @@ class TokenService
                 // Клиента отключили после выдачи токена — токен обязан перестать работать.
                 throw ApiException::invalidToken();
             }
+            if ($client->getUserId() !== $user->getId()) {
+                // Клиента перевели на другого пользователя — нужен новый токен.
+                throw ApiException::invalidToken();
+            }
+            if ($scope !== '' && !$client->allowsScope($scope)) {
+                throw ApiException::insufficientScope($scope);
+            }
             $this->assertClientIp($client, $request->getIp());
+        } elseif ($record->getAuthStamp() !== ''
+            && !hash_equals($record->getAuthStamp(), $this->platform->getAuthStamp($user))) {
+            // Пароль сменили после выдачи токена. У токенов, выданных прежними
+            // версиями, отпечатка нет — они живут до своего срока.
+            throw ApiException::invalidToken();
         }
 
         if ($permission !== '') {
@@ -275,7 +313,7 @@ class TokenService
      * @return array
      * @throws ApiException
      */
-    private function createToken(PlatformUser $user, array $scopes, Request $request, ClientRecord $client = null)
+    private function createToken(PlatformUser $user, array $scopes, Request $request, $client = null)
     {
         $plainToken = $this->generateToken();
         // TTL клиента важнее общего: ночному обмену с учётной системой нужен
@@ -305,6 +343,7 @@ class TokenService
             'expireson' => $expires,
             'user_agent' => substr($request->getHeader('user-agent'), 0, 255),
             'ip' => substr($request->getIp(), 0, 45),
+            'auth_stamp' => $client ? '' : $this->platform->getAuthStamp($user),
         ]);
 
         if (!$record) {
