@@ -180,6 +180,18 @@ class EndpointMetadata
     }
 
     /**
+     * Эндпоинт самого пакета. По провайдеру не отличить: его же получают
+     * эндпоинты сайта, у которых он не указан.
+     *
+     * @return bool
+     * @internal
+     */
+    public function isBuiltIn()
+    {
+        return in_array($this->getId(), ['auth.token', 'auth.revoke', 'meta.endpoints', 'meta.openapi'], true);
+    }
+
+    /**
      * @return string
      */
     public function getContext()

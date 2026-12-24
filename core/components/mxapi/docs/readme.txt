@@ -15,9 +15,9 @@ mxApi
 
 - Маршруты под собственным префиксом (по умолчанию /mxapi/v1), не пересекающиеся
   с маршрутами сайта и других пакетов.
-- Bearer-токены двух видов: по логину/паролю пользователя MODX и по паре
-  client_id/client_secret машинного клиента. В базе хранится только sha256-хэш
-  токена, отзыв мгновенный.
+- Bearer-токены по паре client_id/client_secret машинного клиента, а если
+  включена настройка mxapi.password_grant — и по логину/паролю пользователя
+  MODX. В базе хранится только sha256-хэш токена, отзыв мгновенный.
 - Права: каждый эндпоинт объявляет свой scope и право MODX (mxapi_*), проверка
   идёт штатным механизмом политик на namespace mxapi.
 - Реестр эндпоинтов с метаданными: он же источник для каталога в админке и для
@@ -44,8 +44,9 @@ mxApi
 
 Установить пакет менеджером пакетов MODX. При установке создаются:
 
-- таблицы modx_mxapi_client, modx_mxapi_token, modx_mxapi_log (при удалении
-  пакета НЕ дропаются: в них боевые учётки и аудит);
+- таблицы modx_mxapi_client, modx_mxapi_token, modx_mxapi_log,
+  modx_mxapi_idempotency, modx_mxapi_rate (при удалении пакета НЕ дропаются:
+  в них боевые учётки и аудит);
 - системные настройки mxapi.*;
 - шаблон политики mxapiTemplate и политика mxapiDefault — доступ к API
   (группам не назначаются — это делается вручную, см. шаг 3);
@@ -111,6 +112,13 @@ assets/components/mxapi/index.php.
 https://site.ru/mxapi/v1/...
 
 
+--- Сайт за прокси или балансировщиком ---
+
+Адрес клиента берётся из X-Forwarded-For, только если запрос пришёл от прокси из
+настройки mxapi.trusted_proxies (IP и подсети через запятую). Без неё все запросы
+считаются пришедшими с адреса прокси и делят общий лимит.
+
+
 Шаг 3. Права доступа в MODX
 ---------------------------
 
@@ -162,6 +170,10 @@ grant_type.
 
 
 4.1. Способ первый: логин и пароль (grant_type=password)
+
+Работает при включённой настройке mxapi.password_grant (на новой установке она
+выключена), для пользователей sudo — ещё и mxapi.password_grant_sudo. Токен
+перестаёт действовать после смены пароля.
 --------------------------------------------------------
 
 Токен выпускается по учётным данным пользователя MODX. Ничего заводить заранее
@@ -380,16 +392,24 @@ X-RateLimit-Reset. При превышении — HTTP 429 и код rate_limit
     401   invalid_credentials      неверный логин/пароль или client_id/secret
     403   insufficient_scope       у токена нет нужного scope
     403   insufficient_permission  у пользователя нет права MODX
-    403   user_inactive            пользователь неактивен или заблокирован
+    403   user_inactive            пользователь токена неактивен или заблокирован
     403   ip_not_allowed           адрес не входит в allowed_ips клиента
     403   context_not_allowed      контекст не разрешён клиенту либо выбор
                                    контекста запросом выключен настройкой
     404   route_not_found          нет такого эндпоинта
     404   not_found                объект не найден
+    409   idempotency_in_progress  запрос с этим Idempotency-Key ещё выполняется
+    409   idempotency_result_unavailable
+                                   запрос выполнен, но его ответ не сохранился
+    422   idempotency_key_reused   тот же ключ с другими параметрами
+    400   idempotency_key_invalid  ключ длиннее 100 символов
+    403   password_grant_disabled  вход по паролю выключен настройкой
     405   method_not_allowed       метод не поддерживается эндпоинтом
-    429   rate_limited             превышен лимит запросов в минуту
+    429   rate_limited             превышен лимит запросов, отказов или попыток
+                                   входа; когда повторить — в Retry-After
     500   internal_error           внутренняя ошибка (подробности — в лог MODX;
                                    в ответ они попадают только при mxapi.debug)
+    503   service_unavailable      хранилище лимитов недоступно, повторить позже
     503   service_disabled         API выключен настройкой mxapi.enabled
 
 Диагностика типовых отказов:
@@ -419,9 +439,15 @@ X-RateLimit-Reset. При превышении — HTTP 429 и код rate_limit
     mxapi.cursor_secret                   ключ подписи курсоров; создаётся при
                                           установке, пусто — курсорная пагинация
                                           выключена
-    mxapi.trusted_proxies                 адреса прокси, для которых
+    mxapi.trusted_proxies                 адреса и подсети прокси, для которых
                                           учитывается X-Forwarded-For
-    mxapi.catalog_filter         all      что показывать в каталоге и OpenAPI:
+    mxapi.password_grant         0        вход по логину и паролю
+    mxapi.password_grant_sudo    0        то же для пользователей sudo
+    mxapi.allow_route_param      1        маршрут в параметре ?route=
+    mxapi.failure_limit_per_minute
+                                 60       отказов в минуту с одного адреса,
+                                          0 — без ограничения
+    mxapi.catalog_filter         scope    что показывать в каталоге и OpenAPI:
                                           all | scope | permission
     mxapi.cors_origins                    разрешённые Origin через запятую;
                                           пусто — заголовки CORS не отдаются

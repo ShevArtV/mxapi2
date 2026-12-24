@@ -1,0 +1,13 @@
+schema: spec-driven
+
+context: |
+  Language: ru
+  All artifacts must be written in ru.
+  Keep OpenSpec structural headings and SHALL/MUST keywords in English.
+  Проект: MODX-пакет mxApi — точка входа API, токены, реестр эндпоинтов.
+  Репозиторий публичный: в спеках описывается только поведение.
+  src/Core и src/Endpoint одинаковы в линиях MODX 2 и MODX 3.
+
+rules:
+  specs:
+    - Каждый сценарий проверяем тестом или воспроизводимой командой

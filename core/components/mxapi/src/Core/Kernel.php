@@ -132,7 +132,7 @@ class Kernel
         $ids = [];
         foreach ($this->registry->all() as $endpoint) {
             $metadata = $endpoint->getMetadata();
-            if ($metadata->requiresAuth() && $metadata->getProvider() !== 'mxapi.core'
+            if ($metadata->requiresAuth() && !$metadata->isBuiltIn()
                 && $metadata->getScope() === '' && $metadata->getPermission() === '') {
                 $ids[] = $metadata->getId();
             }
@@ -283,7 +283,7 @@ class Kernel
             // Встроенные эндпоинты (токен, каталог) доступны всем клиентам.
             $client = $auth ? $auth->getClient() : null;
             $current = $this->platform->getContextKey();
-            if ($client && $client->getContexts() && $metadata->getProvider() !== 'mxapi.core'
+            if ($client && $client->getContexts() && !$metadata->isBuiltIn()
                 && !$client->allowsContext($current, (string)$this->config->get('context'))) {
                 throw ApiException::contextNotAllowed($current);
             }

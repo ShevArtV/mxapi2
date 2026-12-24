@@ -58,6 +58,7 @@ class MxApi\Core\Endpoint\EndpointMetadata
   public getPublicPath()
   public getScope()
   public getTitle()
+  public isBuiltIn()
   public isDeprecated()
   public isPublic()
   public isSensitive()
