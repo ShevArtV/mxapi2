@@ -143,10 +143,14 @@ class PublicContractTest extends TestCase
      */
     private function describeParameter(\ReflectionParameter $parameter)
     {
-        // Приведение к строке само даёт «?Тип» для допускающих null — добавлять
-        // знак вопроса отдельно значит получить его дважды.
+        // С PHP 8.0 приведение к строке само даёт «?Тип», в 7.4 знак вопроса
+        // опущен: слепок обязан совпадать на всех версиях.
         $type = $parameter->getType();
-        $signature = ($type === null ? '' : (string)$type . ' ') . '$' . $parameter->getName();
+        $name = (string)$type;
+        if ($type !== null && $type->allowsNull() && $name[0] !== '?' && !in_array($name, ['mixed', 'null'], true) && strpos($name, '|') === false) {
+            $name = '?' . $name;
+        }
+        $signature = ($type === null ? '' : $name . ' ') . '$' . $parameter->getName();
 
         if ($parameter->isDefaultValueAvailable()) {
             $signature .= ' = ' . $this->describeValue($parameter->getDefaultValue());

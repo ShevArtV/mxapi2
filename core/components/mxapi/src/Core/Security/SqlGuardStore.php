@@ -72,14 +72,15 @@ class SqlGuardStore implements GuardStoreInterface
     {
         $hash = self::hashKey($key);
         // hits считается первым: MySQL присваивает слева направо, и второе
-        // выражение обязано видеть ещё старый expires_at.
+        // выражение обязано видеть ещё старый expires_at. Своё значение берётся
+        // через LAST_INSERT_ID(): в строке уже может быть чужой прирост.
         $this->execute(
-            'INSERT INTO `{p}mxapi_rate` (`key_hash`, `hits`, `expires_at`) VALUES (?, 1, ?) '
-            . 'ON DUPLICATE KEY UPDATE `hits` = IF(`expires_at` <= ?, 1, `hits` + 1), '
+            'INSERT INTO `{p}mxapi_rate` (`key_hash`, `hits`, `expires_at`) VALUES (?, LAST_INSERT_ID(1), ?) '
+            . 'ON DUPLICATE KEY UPDATE `hits` = LAST_INSERT_ID(IF(`expires_at` <= ?, 1, `hits` + 1)), '
             . '`expires_at` = IF(`expires_at` <= ?, ?, `expires_at`)',
             [$hash, $now + $window, $now, $now, $now + $window]
         );
-        $row = $this->execute('SELECT `hits`, `expires_at` FROM `{p}mxapi_rate` WHERE `key_hash` = ?', [$hash])
+        $row = $this->execute('SELECT LAST_INSERT_ID() AS `hits`, `expires_at` FROM `{p}mxapi_rate` WHERE `key_hash` = ?', [$hash])
             ->fetch(\PDO::FETCH_ASSOC);
         if (!is_array($row)) {
             throw ApiException::serviceUnavailable();
