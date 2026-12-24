@@ -40,12 +40,20 @@ $definitions = [
     // это код, и его состав не должен зависеть от дампа базы. Пакет регистрирует
     // провайдера событием mxApiOnRegisterEndpoints, сайт — ключами providers и
     // middleware в core/config/mxapi.php.
-    // Что показывать в каталоге эндпоинтов и OpenAPI: all — весь публичный
-    // контракт, scope — только вызываемое предъявленным токеном, permission —
-    // только то, на что у пользователя есть право MODX. Дефолт all: каталог
-    // работает как документация. Ужесточать имеет смысл там, где на сайте живут
-    // несколько независимых интеграций.
-    'mxapi.catalog_filter'        => ['value' => 'all',          'xtype' => 'textfield', 'area' => 'mxapi_access'],
+    // Что показывать в каталоге эндпоинтов и OpenAPI: scope — только вызываемое
+    // предъявленным токеном, permission — только то, на что у пользователя есть
+    // право MODX, all — весь публичный контракт. При обновлении с версии без
+    // этой настройки значение остаётся прежним (resolver.upgrade.php).
+    'mxapi.catalog_filter'        => ['value' => 'scope',        'xtype' => 'textfield', 'area' => 'mxapi_access'],
+    // Вход по логину и паролю (grant_type=password). На новой установке выключен:
+    // интеграции работают ключом клиента. При обновлении остаётся включённым.
+    'mxapi.password_grant'        => ['value' => '0',            'xtype' => 'combo-boolean', 'area' => 'mxapi_access'],
+    // Разрешить вход по паролю пользователям с признаком sudo.
+    'mxapi.password_grant_sudo'   => ['value' => '0',            'xtype' => 'combo-boolean', 'area' => 'mxapi_access'],
+    // Маршрут параметром: index.php?route=/... — для серверов без rewrite.
+    'mxapi.allow_route_param'     => ['value' => '1',            'xtype' => 'combo-boolean', 'area' => 'mxapi_access'],
+    // Сколько отказов в минуту допускается с одного адреса; 0 — выключено.
+    'mxapi.failure_limit_per_minute' => ['value' => '60',        'xtype' => 'numberfield', 'area' => 'mxapi_limits'],
     // Писать в журнал успешные read-вызовы (write пишутся всегда).
     'mxapi.log_reads'             => ['value' => '0',            'xtype' => 'combo-boolean', 'area' => 'mxapi_log'],
     // Срок хранения записей журнала, сек. 0 — не чистить.

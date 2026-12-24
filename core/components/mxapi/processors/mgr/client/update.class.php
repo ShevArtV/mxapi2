@@ -49,7 +49,12 @@ class mxApiClientUpdateProcessor extends mxApiClientBaseProcessor
             $data['active'] = (bool)$this->getProperty('active');
         }
 
-        $client->fromArray($data);
+        $restrictions = $this->parseRestrictions($error);
+        if ($restrictions === null) {
+            return $this->failure($error);
+        }
+
+        $client->fromArray($data + $restrictions);
         if (!$client->save()) {
             return $this->failure($this->modx->lexicon('mxapi_client_err_save'));
         }

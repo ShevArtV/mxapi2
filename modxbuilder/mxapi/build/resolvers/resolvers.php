@@ -24,6 +24,10 @@ return [
             'source' => $this->config['resolvers'] . 'resolver.settings.php',
         ],
         [
+            // Перенос данных прежних версий: режим входа, ключи повторов, журнал.
+            'source' => $this->config['resolvers'] . 'resolver.upgrade.php',
+        ],
+        [
             'source' => $this->config['resolvers'] . 'resolver.acl.php',
         ],
         [

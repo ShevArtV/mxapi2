@@ -47,7 +47,7 @@ $_lang['setting_mxapi.rate_limit_per_minute_desc'] = 'Ограничение н�
 $_lang['setting_mxapi.cursor_secret'] = 'Ключ подписи курсоров';
 $_lang['setting_mxapi.cursor_secret_desc'] = 'Генерируется при установке. Курсор постраничного обхода подписывается этим ключом, поэтому чужой или подправленный курсор отбрасывается. Пустое значение выключает курсорную пагинацию; смена ключа обесценивает выданные курсоры — обходы начнутся заново.';
 $_lang['setting_mxapi.trusted_proxies'] = 'Доверенные прокси';
-$_lang['setting_mxapi.trusted_proxies_desc'] = 'IP через запятую. Только для них учитывается X-Forwarded-For при определении адреса клиента — иначе IP-ограничения можно обойти заголовком.';
+$_lang['setting_mxapi.trusted_proxies_desc'] = 'IP или подсети (CIDR) через запятую. Только для них учитывается X-Forwarded-For при определении адреса клиента. Если сайт стоит за балансировщиком или CDN, укажите его адреса: иначе все клиенты получат один адрес и общий счётчик отказов.';
 $_lang['setting_mxapi.log_reads'] = 'Писать в журнал успешные чтения';
 $_lang['setting_mxapi.log_reads_desc'] = 'Записи и ошибки пишутся всегда. Успешные чтения — только при «Да»: иначе журнал превращается в счётчик обращений.';
 $_lang['setting_mxapi.log_lifetime'] = 'Срок хранения журнала, сек.';
@@ -58,7 +58,7 @@ $_lang['setting_mxapi.debug'] = 'Отдавать детали внутренн�
 $_lang['setting_mxapi.debug_desc'] = 'Только для отладки: в ответе появляется текст исключения. На боевом сайте держать выключенным.';
 
 $_lang['setting_mxapi.catalog_filter'] = 'Что показывать в каталоге';
-$_lang['setting_mxapi.catalog_filter_desc'] = 'all — весь публичный контракт сайта (каталог работает как документация: видно, какие scope существуют); scope — только эндпоинты, которые можно вызвать предъявленным токеном; permission — только те, на которые у пользователя есть право MODX. Ужесточать стоит там, где на сайте несколько независимых интеграций: при all клиент одной видит состав эндпоинтов другой вместе с именами прав.';
+$_lang['setting_mxapi.catalog_filter_desc'] = 'scope — только эндпоинты, которые можно вызвать предъявленным токеном; permission — только те, на которые у пользователя есть право MODX; all — весь публичный контракт сайта.';
 
 /* Вкладка «mxApi» на странице правки пользователя: клиенты интеграции.
    Клиент — это пара client_id/client_secret, по которой внешняя система
@@ -97,7 +97,7 @@ $_lang['mxapi_client_secret_warning'] = 'Секрет показывается �
 $_lang['mxapi_client_secret_copy'] = 'Скопировать секрет';
 $_lang['mxapi_client_secret_copied'] = 'Секрет скопирован';
 $_lang['mxapi_client_remove_confirm'] = 'Удалить клиента вместе с его токенами? Интеграция, которая ими пользуется, перестанет работать сразу.';
-$_lang['mxapi_client_regenerate_confirm'] = 'Будет выпущен новый секрет, старый перестанет работать. Уже выданные токены продолжают действовать до истечения — отзовите их, если секрет скомпрометирован.';
+$_lang['mxapi_client_regenerate_confirm'] = 'Будет выпущен новый секрет, старый перестанет работать. Выданные клиенту токены отзываются вместе с ним: снимите отметку, если это плановая замена и интеграция должна доработать на текущем токене.';
 $_lang['mxapi_client_revoke_tokens'] = 'Отозвать выданные токены';
 
 $_lang['mxapi_client_err_user_ns'] = 'Не указан пользователь.';
@@ -112,3 +112,33 @@ $_lang['mxapi_client_err_remove'] = 'Не удалось удалить клие
 
 $_lang['mxapi_client_actions'] = 'Действия';
 $_lang['mxapi_client_regenerate_short'] = 'Перевыпустить';
+
+$_lang['setting_mxapi.password_grant'] = 'Вход по логину и паролю';
+$_lang['setting_mxapi.password_grant_desc'] = 'Разрешить выдачу токена по логину и паролю пользователя MODX. Для интеграций рекомендуется ключ клиента: его выпускают на вкладке «mxApi» у пользователя.';
+$_lang['setting_mxapi.password_grant_sudo'] = 'Вход по паролю для sudo';
+$_lang['setting_mxapi.password_grant_sudo_desc'] = 'Разрешить вход по паролю пользователям с признаком sudo. Работает только вместе с mxapi.password_grant.';
+$_lang['setting_mxapi.allow_route_param'] = 'Маршрут параметром route';
+$_lang['setting_mxapi.allow_route_param_desc'] = 'Принимать адрес вида index.php?route=/mxapi/v1/... Нужен там, где не настроен rewrite. Если выключить, работает только адрес с префиксом.';
+$_lang['setting_mxapi.failure_limit_per_minute'] = 'Отказов в минуту с адреса';
+$_lang['setting_mxapi.failure_limit_per_minute_desc'] = 'После этого числа ответов с ошибкой доступа адрес получает 429 до конца минуты. 0 — выключено.';
+
+$_lang['mxapi_client_contexts'] = 'Контексты';
+$_lang['mxapi_client_contexts_empty'] = 'Пусто — контекст по умолчанию, * — любой';
+$_lang['mxapi_client_allowed_ips'] = 'Разрешённые IP';
+$_lang['mxapi_client_allowed_ips_empty'] = 'Через запятую, можно подсети; пусто — любые';
+$_lang['mxapi_client_rate_limit'] = 'Запросов в минуту';
+$_lang['mxapi_client_rate_limit_empty'] = '0 — как на сайте';
+$_lang['mxapi_client_err_ip'] = 'Неверный IP-адрес или подсеть: [[+ip]]';
+$_lang['mxapi_client_err_context'] = 'Контекст не найден: [[+context]]';
+$_lang['mxapi_client_err_rate'] = 'Лимит запросов — целое число от 0.';
+$_lang['mxapi_token_title'] = 'Действующие токены';
+$_lang['mxapi_token_password'] = 'Вход по паролю';
+$_lang['mxapi_token_source'] = 'Кому выдан';
+$_lang['mxapi_token_ip'] = 'IP';
+$_lang['mxapi_token_last_used'] = 'Последний запрос';
+$_lang['mxapi_token_expires'] = 'Действует до';
+$_lang['mxapi_token_revoke'] = 'Отозвать';
+$_lang['mxapi_token_revoke_all'] = 'Отозвать все';
+$_lang['mxapi_token_revoke_confirm'] = 'Отозвать токен? Следующий запрос с ним получит отказ.';
+$_lang['mxapi_token_revoke_all_confirm'] = 'Отозвать все токены этого пользователя, включая токены его клиентов?';
+$_lang['mxapi_token_err_nf'] = 'Действующий токен не найден.';

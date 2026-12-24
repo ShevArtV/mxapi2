@@ -2,10 +2,8 @@
 /**
  * Перевыпуск секрета клиента.
  *
- * Сам по себе перевыпуск не гасит уже выданные токены: они живут своей жизнью
- * до истечения или отзыва, а у бессрочных истечения нет вовсе. Поэтому при
- * компрометации нужен именно отзыв — он идёт отдельным флагом, чтобы плановая
- * ротация секрета не роняла работающую интеграцию.
+ * Выданные по прежнему секрету токены отзываются вместе с ним. Плановая
+ * ротация без остановки интеграции — revoke_tokens = 0.
  */
 
 require_once dirname(__FILE__) . '/base.php';
@@ -30,8 +28,8 @@ class mxApiClientRegenerateProcessor extends mxApiClientBaseProcessor
         }
 
         $revoked = 0;
-        if ((bool)$this->getProperty('revoke_tokens', false)) {
-            $revoked = $this->revokeTokens($client->get('id'));
+        if ((bool)$this->getProperty('revoke_tokens', true)) {
+            $revoked = $this->revokeTokens(['client_id' => (int)$client->get('id')]);
         }
 
         $row = $this->clientToArray($client);

@@ -31,7 +31,8 @@ if ($transport->xpdo) {
                 // Схема 1.2: allow-list контекстов у клиента и контекст в журнале.
                 // Схема 1.3: собственный TTL токенов клиента.
                 'mxApiClient' => ['contexts', 'token_ttl'],
-                'mxApiToken' => [],
+                // Схема 1.4: отметка пароля у токена, выданного по паролю.
+                'mxApiToken' => ['auth_stamp'],
                 'mxApiLog' => ['context'],
             ];
 
@@ -70,6 +71,14 @@ if ($transport->xpdo) {
                     } catch (Exception $e) {
                         $modx->log(modX::LOG_LEVEL_ERROR, '[mxapi] Не удалось привести ' . $table . ' к utf8mb4: ' . $e->getMessage());
                     }
+                }
+            }
+
+            // Счётчики лимитов и ключи повторов: таблицы без моделей xPDO.
+            require_once $modx->getOption('mxapi.core_path', null, $modx->getOption('core_path') . 'components/mxapi/') . 'vendor/autoload.php';
+            foreach (\MxApi\Core\Security\SqlGuardStore::createTableSql($modx->getOption('table_prefix')) as $sql) {
+                if ($modx->exec($sql) === false) {
+                    $modx->log(modX::LOG_LEVEL_ERROR, '[mxapi] Не создана служебная таблица: ' . print_r($modx->errorInfo(), true));
                 }
             }
             break;

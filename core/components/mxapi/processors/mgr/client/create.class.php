@@ -27,12 +27,17 @@ class mxApiClientCreateProcessor extends mxApiClientBaseProcessor
             return $this->failure($error);
         }
 
+        $restrictions = $this->parseRestrictions($error);
+        if ($restrictions === null) {
+            return $this->failure($error);
+        }
+
         $secret = \MxApi\Core\Auth\ClientSecret::generateSecret();
         $now = time();
 
         /** @var xPDOObject $client */
         $client = $this->modx->newObject('mxApiClient');
-        $client->fromArray([
+        $client->fromArray($restrictions + [
             'name' => $name,
             'client_key' => \MxApi\Core\Auth\ClientSecret::generateKey(),
             'secret_hash' => \MxApi\Core\Auth\ClientSecret::hash($secret),

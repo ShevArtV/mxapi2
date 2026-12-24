@@ -277,6 +277,17 @@ MxApiClients.collectScopes = function (tree) {
  *  Окно создания и правки
  * ------------------------------------------------------------------ */
 
+MxApiClients.restrictionField = function (name, value) {
+    return new Ext.form.TextField({
+        name: name,
+        fieldLabel: _('mxapi_client_' + name),
+        anchor: '100%',
+        value: value,
+        emptyText: _('mxapi_client_' + name + '_empty'),
+        autoCreate: {tag: 'input', type: 'text', autocomplete: 'off'}
+    });
+};
+
 MxApiClients.ClientWindow = function (config) {
     config = config || {};
     var record = config.record || {};
@@ -341,6 +352,10 @@ MxApiClients.ClientWindow = function (config) {
         html: _('mxapi_client_ttl_never_warning')
     });
 
+    this.contextsField = MxApiClients.restrictionField('contexts', (record.contexts || []).join(', '));
+    this.ipsField = MxApiClients.restrictionField('allowed_ips', (record.allowed_ips || []).join(', '));
+    this.rateField = MxApiClients.restrictionField('rate_limit', record.rate_limit || 0);
+
     Ext.applyIf(config, {
         title: this.isUpdate ? _('mxapi_client_window_update') : _('mxapi_client_window_create'),
         width: 640,
@@ -365,6 +380,9 @@ MxApiClients.ClientWindow = function (config) {
             this.ttlMode,
             this.ttlField,
             this.neverWarning,
+            this.contextsField,
+            this.ipsField,
+            this.rateField,
             {
                 xtype: 'panel',
                 border: false,
@@ -468,7 +486,10 @@ Ext.extend(MxApiClients.ClientWindow, Ext.Window, {
             user_id: MxApiClients.config.user_id,
             name: name,
             scopes: Ext.encode(scopes),
-            token_ttl: this.resolveTtl()
+            token_ttl: this.resolveTtl(),
+            contexts: this.contextsField.getValue(),
+            allowed_ips: this.ipsField.getValue(),
+            rate_limit: this.rateField.getValue()
         };
 
         if (this.isUpdate) {
@@ -513,7 +534,8 @@ MxApiClients.Grid = function (config) {
         },
         fields: [
             'id', 'name', 'client_key', 'scopes', 'scopes_text', 'token_ttl',
-            'active', 'tokens_active', 'createdon', 'createdon_text'
+            'active', 'tokens_active', 'createdon', 'createdon_text',
+            'contexts', 'allowed_ips', 'rate_limit'
         ],
         paging: false,
         autoHeight: true,
@@ -719,7 +741,7 @@ Ext.extend(MxApiClients.Grid, MODx.grid.Grid, {
     regenerate: function (record) {
         var revoke = new Ext.form.Checkbox({
             boxLabel: _('mxapi_client_revoke_tokens'),
-            checked: false
+            checked: true
         });
 
         var window_ = new Ext.Window({
@@ -795,6 +817,106 @@ Ext.extend(MxApiClients.Grid, MODx.grid.Grid, {
  *  Встройка вкладки
  * ------------------------------------------------------------------ */
 
+/**
+ * Действующие токены пользователя, включая выданные по паролю.
+ */
+MxApiClients.TokenGrid = function (config) {
+    var text = function (value) {
+        var safe = Ext.util.Format.htmlEncode(value || '');
+
+        return '<span ext:qtip="' + Ext.util.Format.htmlEncode(safe) + '">' + safe + '</span>';
+    };
+
+    config = Ext.applyIf(config || {}, {
+        url: MxApiClients.config.connector_url,
+        baseParams: {
+            action: 'mgr/token/getlist',
+            user_id: MxApiClients.config.user_id
+        },
+        fields: [
+            'id', 'client_id', 'source', 'scopes_text', 'ip', 'user_agent',
+            'createdon_text', 'last_usedon_text', 'expireson_text'
+        ],
+        paging: true,
+        pageSize: 20,
+        autoHeight: true,
+        viewConfig: {forceFit: true},
+        columns: [
+            {header: _('mxapi_token_source'), dataIndex: 'source', width: 130, renderer: text},
+            {header: _('mxapi_client_scopes'), dataIndex: 'scopes_text', width: 170, renderer: text},
+            {header: _('mxapi_token_ip'), dataIndex: 'ip', width: 90, renderer: text},
+            {header: _('mxapi_client_createdon'), dataIndex: 'createdon_text', width: 95},
+            {header: _('mxapi_token_last_used'), dataIndex: 'last_usedon_text', width: 95},
+            {header: _('mxapi_token_expires'), dataIndex: 'expireson_text', width: 95},
+            {
+                header: _('mxapi_client_actions'),
+                dataIndex: 'id',
+                width: 90,
+                fixed: true,
+                sortable: false,
+                menuDisabled: true,
+                renderer: function () {
+                    var title = _('mxapi_token_revoke');
+
+                    return '<a href="#" class="mxapi-act mxapi-act-danger" title="' + title + '"'
+                        + ' aria-label="' + title + '"><i class="icon icon-ban"></i></a>';
+                }
+            }
+        ],
+        tbar: [{
+            text: _('mxapi_token_revoke_all'),
+            handler: function () {
+                this.revoke({all: 1}, _('mxapi_token_revoke_all_confirm'));
+            },
+            scope: this
+        }]
+    });
+
+    MxApiClients.TokenGrid.superclass.constructor.call(this, config);
+
+    this.on('cellclick', function (grid, rowIndex, colIndex, e) {
+        if (e.getTarget('.mxapi-act', 3)) {
+            e.stopEvent();
+            this.revoke({id: this.store.getAt(rowIndex).data.id}, _('mxapi_token_revoke_confirm'));
+        }
+    }, this);
+};
+
+Ext.extend(MxApiClients.TokenGrid, MODx.grid.Grid, {
+    getMenu: function () {
+        var id = this.menu.record.id;
+
+        return [{
+            text: _('mxapi_token_revoke'),
+            handler: function () {
+                this.revoke({id: id}, _('mxapi_token_revoke_confirm'));
+            },
+            scope: this
+        }];
+    },
+
+    revoke: function (params, text) {
+        MODx.msg.confirm({
+            title: _('mxapi_token_revoke'),
+            text: text,
+            url: MxApiClients.config.connector_url,
+            params: Ext.apply({
+                action: 'mgr/token/revoke',
+                user_id: MxApiClients.config.user_id
+            }, params),
+            listeners: {
+                success: {
+                    fn: function () {
+                        this.refresh();
+                        this.fireEvent('mxapi-revoked');
+                    },
+                    scope: this
+                }
+            }
+        });
+    }
+});
+
 Ext.onReady(function () {
     if (!MxApiClients.config.user_id) {
         return;
@@ -802,7 +924,12 @@ Ext.onReady(function () {
 
     // Панель вкладок пользователя объявлена в modx.panel.user.js под этим id.
     var attach = function (tabs) {
-        var grid = new MxApiClients.Grid({});
+        var grid = new MxApiClients.Grid({}),
+            tokens = new MxApiClients.TokenGrid({});
+
+        tokens.on('mxapi-revoked', function () {
+            grid.refresh();
+        });
 
         tabs.add({
             title: _('mxapi'),
@@ -815,7 +942,12 @@ Ext.onReady(function () {
                 border: false,
                 cls: 'mxapi-tab-intro',
                 html: _('mxapi_client_intro')
-            }, grid],
+            }, grid, {
+                xtype: 'panel',
+                border: false,
+                cls: 'mxapi-tab-intro',
+                html: '<h3>' + _('mxapi_token_title') + '</h3>'
+            }, tokens],
             listeners: {
                 // Ленивая загрузка: на страницу пользователя заходят и не ради
                 // API, лишний запрос там ни к чему.
@@ -824,6 +956,7 @@ Ext.onReady(function () {
                         if (!grid.store.getCount() && !grid.loadedOnce) {
                             grid.loadedOnce = true;
                             grid.store.load();
+                            tokens.store.load();
                         }
                     },
                     single: false
