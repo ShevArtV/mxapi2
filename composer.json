@@ -4,7 +4,9 @@
   "type": "project",
   "license": "GPL-2.0-or-later",
   "require-dev": {
-    "phpunit/phpunit": "^8.5"
+    "modx/revolution": "2.8.9-pl",
+    "phpstan/phpstan": "^2.1",
+    "phpunit/phpunit": "^10 || ^11 || ^12"
   },
   "autoload-dev": {
     "psr-4": {
@@ -15,8 +17,21 @@
     ]
   },
   "config": {
-    "sort-packages": true
+    "sort-packages": true,
+    "audit": {
+      "ignore": {
+        "PKSA-xzqv-w6dn-tnz5": "modx/revolution — только справочник классов для PHPStan: не запускается и в transport-архив не входит"
+      }
+    }
   },
   "minimum-stability": "stable",
-  "prefer-stable": true
+  "prefer-stable": true,
+  "scripts": {
+    "test": "phpunit",
+    "analyse": "phpstan analyse --no-progress --memory-limit=2G",
+    "check": [
+      "@test",
+      "@analyse"
+    ]
+  }
 }

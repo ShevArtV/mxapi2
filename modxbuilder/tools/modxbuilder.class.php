@@ -60,9 +60,7 @@ class modxBuilder
         }
 
         // A few variables used to track execution times.
-        $mtime = microtime();
-        $mtime = explode(' ', $mtime);
-        $mtime = $mtime[1] + $mtime[0];
+        $mtime = microtime(true);
         $tstart = $mtime;
 
         // Validations
@@ -125,9 +123,7 @@ class modxBuilder
             }
         }
 
-        $mtime = microtime();
-        $mtime = explode(" ", $mtime);
-        $mtime = $mtime[1] + $mtime[0];
+        $mtime = microtime(true);
         $tend = $mtime;
         $totalTime = ($tend - $tstart);
         $totalTime = sprintf("%2.4f s", $totalTime);
@@ -210,7 +206,7 @@ class modxBuilder
 
     /**
      * @param modCategory $category
-     * @param array modChunk[] $chunks
+     * @param modChunk[] $chunks
      * @param array $attr
      * @param bool $updateObject
      * @return bool
@@ -226,7 +222,7 @@ class modxBuilder
 
     /**
      * @param modCategory $category
-     * @param array modTemplate[] $templates
+     * @param modTemplate[] $templates
      * @param array $attr
      * @param bool $updateObject
      * @return bool
@@ -242,7 +238,7 @@ class modxBuilder
 
     /**
      * @param modCategory $category
-     * @param array modPlugin[] $templates
+     * @param modPlugin[] $templates
      * @param array $attr
      * @param bool $updateObject
      * @return bool
@@ -254,9 +250,10 @@ class modxBuilder
             xPDOTransport::UNIQUE_KEY => 'name',
             xPDOTransport::RELATED_OBJECTS => true,
             xPDOTransport::RELATED_OBJECT_ATTRIBUTES => [
+                // порядок плагинов на сайте задаёт администратор: существующее событие не перезаписываем
                 'PluginEvents' => [
                     xPDOTransport::PRESERVE_KEYS => true,
-                    xPDOTransport::UPDATE_OBJECT => $updateObject,
+                    xPDOTransport::UPDATE_OBJECT => false,
                     xPDOTransport::UNIQUE_KEY => ['pluginid', 'event'],
                 ]
             ]
@@ -266,7 +263,7 @@ class modxBuilder
 
     /**
      * @param modCategory $category
-     * @param array modTemplateVar[] $tvs
+     * @param modTemplateVar[] $tvs
      * @param array $attr
      * @param bool $updateObject
      * @return bool
@@ -482,6 +479,7 @@ class modxBuilder
         }
 
         $vehicle = $this->builder->createVehicle($category,$categoryAttr);
+        $vehicle->validate('php', array('source' => dirname($this->config['resolvers']) . '/validators/validator.plugin.php'));
         $this->builder->putVehicle($vehicle);
 
         //Define file resolvers

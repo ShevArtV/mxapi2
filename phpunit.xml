@@ -6,12 +6,17 @@
 -->
 <phpunit bootstrap="tests/bootstrap.php"
          colors="true"
-         convertErrorsToExceptions="true"
-         convertNoticesToExceptions="true"
-         convertWarningsToExceptions="true">
+         cacheDirectory=".phpunit.cache">
     <testsuites>
         <testsuite name="mxApi">
             <directory>tests</directory>
         </testsuite>
     </testsuites>
+    <source>
+        <include>
+            <directory>core/components/mxapi/src</directory>
+            <directory>modxbuilder/mxapi/build/validators</directory>
+            <file>modxbuilder/mxapi/build/resolvers/resolver.plugin.php</file>
+        </include>
+    </source>
 </phpunit>

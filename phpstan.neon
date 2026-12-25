@@ -1,0 +1,71 @@
+# composer analyse — обязателен перед сборкой.
+parameters:
+    level: 5
+    treatPhpDocTypesAsCertain: false
+    phpVersion: 70400
+    paths:
+        - core/components/mxapi
+        - assets/components/mxapi
+        - modxbuilder
+    excludePaths:
+        analyse:
+            # Генератор моделей xPDO: в пакет не входит.
+            - modxbuilder/tools/xpdogenerator.class.php
+            - core/components/mxapi/vendor
+    scanFiles:
+        - tests/phpstan-stubs.php
+    scanDirectories:
+        - core/components/mxapi/vendor
+        - vendor/modx/revolution/core/model/modx
+        - vendor/modx/revolution/core/xpdo
+    bootstrapFiles:
+        - tests/phpstan-bootstrap.php
+    ignoreErrors:
+        # Файлы подключаются установщиком и сборщиком: переменные приходят из подключающего кода.
+        -
+            message: '#^Variable \$(transport|options|object|this) might not be defined#'
+            path: modxbuilder/mxapi/build
+        # Константы сборки меняет разработчик в config.inc.php.
+        -
+            identifiers:
+                - if.alwaysFalse
+                - ternary.alwaysTrue
+            path: modxbuilder
+        # Область настройки необязательна: сейчас она есть у каждой.
+        -
+            identifier: isset.offset
+            path: modxbuilder/mxapi/build/data/transport.settings.php
+        # Процессор MODX: initialize() возвращает true или текст отказа, в ядре объявлен bool.
+        -
+            message: '#::initialize\(\) should return bool but returns string\|null#'
+            path: core/components/mxapi/processors
+        # Тип поля JSON в карте xPDO.
+        -
+            message: '#contains unknown class json#'
+            path: core/components/mxapi/model
+        # Ядро MODX: до обработки страницы менеджера controller пуст, message принимает null.
+        -
+            identifier: isset.property
+            path: core/components/mxapi/elements/plugins/plugin.mxapiuserclients.php
+        -
+            identifier: assign.propertyType
+            path: assets/components/mxapi/index.php
+        # Коннектор ядра MODX есть только на сайте.
+        -
+            identifier: requireOnce.fileNotFound
+            path: assets/components/mxapi/connector.php
+        # getallheaders() в FastCGI-окружениях отдаёт false; тело и заголовки проверяются до разбора.
+        -
+            identifier: function.alreadyNarrowedType
+            path: core/components/mxapi/src/Core/Http/Request.php
+        # Дата создания — часть записи токена.
+        -
+            identifier: property.onlyWritten
+            path: core/components/mxapi/src/Core/Auth/TokenRecord.php
+        # startSession() меняет состояние сеанса; getObject()/getOne() ядра возвращают null, если записи нет.
+        -
+            identifiers:
+                - identical.alwaysFalse
+                - return.unusedType
+                - return.type
+            path: core/components/mxapi/src/Platform/Modx2/Modx2Platform.php

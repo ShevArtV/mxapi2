@@ -158,7 +158,7 @@ abstract class mxApiClientBaseProcessor extends modProcessor
      * Разбор списка scope из запроса с проверкой по правам пользователя.
      *
      * @param mixed $raw JSON-массив, массив или строка через запятую/пробел.
-     * @param string $error Сюда попадает текст ошибки.
+     * @param string|null $error Сюда попадает текст ошибки.
      * @return array|null Нормализованный список либо null при ошибке.
      */
     protected function parseScopes($raw, &$error)
@@ -208,7 +208,7 @@ abstract class mxApiClientBaseProcessor extends modProcessor
      * минуты.
      *
      * @param mixed $raw
-     * @param string $error
+     * @param string|null $error
      * @return int|null
      */
     protected function parseTokenTtl($raw, &$error)
@@ -335,7 +335,7 @@ abstract class mxApiClientBaseProcessor extends modProcessor
      * Ограничения клиента из запроса: адреса, контексты, частота.
      * Возвращаются только присланные поля; null — ошибка проверки.
      *
-     * @param string $error
+     * @param string|null $error
      * @return array|null
      */
     protected function parseRestrictions(&$error)

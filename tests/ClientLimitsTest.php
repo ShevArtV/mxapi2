@@ -217,12 +217,13 @@ class ClientLimitsTest extends TestCase
     /**
      * @dataProvider addresses
      */
+    #[\PHPUnit\Framework\Attributes\DataProvider('addresses')]
     public function testClientAddress($remote, $forwarded, array $proxies, $expected)
     {
         $this->assertSame($expected, ClientAddress::resolve($remote, $forwarded, $proxies));
     }
 
-    public function addresses()
+    public static function addresses()
     {
         return [
             'без доверенных прокси' => ['203.0.113.1', '198.51.100.7', [], '203.0.113.1'],

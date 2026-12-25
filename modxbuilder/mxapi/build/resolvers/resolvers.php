@@ -17,6 +17,9 @@ return [
     ],
     'php' => [
         [
+            'source' => $this->config['resolvers'] . 'resolver.plugin.php',
+        ],
+        [
             'source' => $this->config['resolvers'] . 'resolver.tables.php',
         ],
         [

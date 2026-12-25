@@ -1,0 +1,8 @@
+{
+    // Резолверы и сборка вне source.directories — установка на стенде и PluginStateTest.
+    "source": {"directories": ["core/components/mxapi/src"]},
+    "bootstrap": "./tests/bootstrap.php",
+    "timeout": 60,
+    "phpUnit": {"configDir": "."},
+    "mutators": {"@default": true}
+}
