@@ -36,5 +36,9 @@ return [
         [
             'source' => $this->config['resolvers'] . 'resolver.events.php',
         ],
+        [
+            // Последним: удаление записей, которые MODX после обновления считает чужими.
+            'source' => $this->config['resolvers'] . 'resolver.uninstall.php',
+        ],
     ],
 ];

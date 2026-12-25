@@ -1,30 +1,12 @@
 <?php
 
-namespace {
-    if (!class_exists('xPDOTransport', false)) {
-        class xPDOTransport
-        {
-            const PACKAGE_ACTION = 'package_action';
-            const ACTION_INSTALL = 0;
-            const ACTION_UPGRADE = 1;
-            const ACTION_UNINSTALL = 2;
-
-            public $xpdo;
-
-            public function __construct($xpdo)
-            {
-                $this->xpdo = $xpdo;
-            }
-        }
-    }
-}
-
 namespace MxApi\Tests {
 
     use MxApi\Tests\Fake\PluginSite;
     use PHPUnit\Framework\TestCase;
 
     require_once __DIR__ . '/Fake/PluginSite.php';
+    require_once __DIR__ . '/Fake/TransportStub.php';
 
     /**
      * Обновление пакета не включает плагин, выключенный на сайте.
