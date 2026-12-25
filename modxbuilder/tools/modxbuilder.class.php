@@ -238,7 +238,7 @@ class modxBuilder
 
     /**
      * @param modCategory $category
-     * @param modPlugin[] $templates
+     * @param modPlugin[] $plugins
      * @param array $attr
      * @param bool $updateObject
      * @return bool
