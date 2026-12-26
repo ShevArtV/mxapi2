@@ -82,6 +82,9 @@ cd core/components/mxapi && composer install --no-dev
 ssh <stand> '/usr/local/php/php-7.4/bin/php art-sites.ru/htdocs/msaltlinks/modxbuilder/mxapi/build/build.package.php'
 ```
 
+Плагины сборка берёт из `modxbuilder/mxapi/build/data/elements.php`, а не из базы стенда. Без любого из них
+в архиве она завершается ошибкой; готовый архив сверяет `php modxbuilder/mxapi/build/check.archive.php <zip>`.
+
 Готовый `.transport.zip` появляется в `core/packages/` на стенде; локально zip не
 коммитятся (см. `.gitignore`).
 

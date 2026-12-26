@@ -20,4 +20,22 @@ $modx->setLogTarget(XPDO_CLI_MODE ? 'ECHO' : 'HTML');
 $modxBuilder = new modxBuilder($modx,$buildConfig);
 
 //Сборка компонента
-$modxBuilder->buildComponent();
+try {
+    $modxBuilder->buildComponent();
+} catch (RuntimeException $e) {
+    fwrite(STDERR, $e->getMessage() . "\n");
+    exit(1);
+}
+
+// Архив без элементов ставится без ошибок, поэтому проверяем его здесь; негодный удаляем
+$archive = MODX_CORE_PATH . 'packages/' . strtolower(str_replace(' ', '', $buildConfig['real_package_name']))
+    . "-{$buildConfig['package_version']}-{$buildConfig['package_release']}.transport.zip";
+$missingElements = include __DIR__ . '/check.archive.php';
+$missing = $missingElements($archive, include __DIR__ . '/data/elements.php');
+if ($missing) {
+    if (is_file($archive)) {
+        unlink($archive);
+    }
+    fwrite(STDERR, 'Сборка остановлена, в архиве нет: ' . implode(', ', $missing) . "\n");
+    exit(1);
+}
